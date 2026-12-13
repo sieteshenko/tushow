@@ -7,10 +7,13 @@ import cl.enescena.repository.ArtistaRepository;
 import cl.enescena.repository.DisponibilidadArtistaRepository;
 import cl.enescena.repository.PaqueteShowRepository;
 import cl.enescena.repository.ReservaRepository;
+import cl.enescena.repository.UsuarioRepository;
+import cl.enescena.security.SesionUsuario;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
@@ -24,21 +27,28 @@ public class ReservaService {
     private final ArtistaRepository artistaRepository;
     private final PaqueteShowRepository paqueteShowRepository;
     private final DisponibilidadArtistaRepository disponibilidadRepository;
+    private final UsuarioRepository usuarioRepository;
 
     public ReservaService(
             ReservaRepository reservaRepository,
             ArtistaRepository artistaRepository,
             PaqueteShowRepository paqueteShowRepository,
-            DisponibilidadArtistaRepository disponibilidadRepository) {
+            DisponibilidadArtistaRepository disponibilidadRepository,
+            UsuarioRepository usuarioRepository) {
 
         this.reservaRepository = reservaRepository;
         this.artistaRepository = artistaRepository;
         this.paqueteShowRepository = paqueteShowRepository;
         this.disponibilidadRepository = disponibilidadRepository;
+        this.usuarioRepository = usuarioRepository;
     }
 
+    /** Estados que ya no ocupan el horario del artista. */
+    public static final List<EstadoReserva> INACTIVAS =
+            List.of(EstadoReserva.CANCELADA, EstadoReserva.REEMBOLSADA);
+
     @Transactional
-    public ReservaResponse crear(CrearReservaRequest request) {
+    public ReservaResponse crear(CrearReservaRequest request, SesionUsuario cliente) {
 
         /*
          * Las reservas de un mismo artista se procesan de a una.
@@ -64,6 +74,19 @@ public class ReservaService {
         if (!paquete.getArtista().getId().equals(artista.getId())) {
             throw new RuntimeException(
                     "El paquete no pertenece al artista seleccionado"
+            );
+        }
+
+        if (!Boolean.TRUE.equals(paquete.getActivo())) {
+            throw new IllegalArgumentException(
+                    "Esa opción ya no está disponible. Elige otra."
+            );
+        }
+
+        if (request.getFechaEvento() == null
+                || request.getFechaEvento().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException(
+                    "La fecha del evento ya pasó"
             );
         }
 
@@ -114,6 +137,13 @@ public class ReservaService {
         long inicio = horaInicio.toSecondOfDay();
         long fin = segundoDeTermino(horaInicio, duracion);
 
+        if (request.getFechaEvento().equals(LocalDate.now())
+                && !horaInicio.isAfter(LocalTime.now())) {
+            throw new IllegalArgumentException(
+                    "Esa hora ya pasó. Elige una hora posterior."
+            );
+        }
+
         if (inicio < disponibilidad.getHoraDesde().toSecondOfDay() ||
                 fin > disponibilidad.getHoraHasta().toSecondOfDay()) {
 
@@ -136,6 +166,11 @@ public class ReservaService {
             // Por compatibilidad con reservas antiguas sin hora
             if (existente.getHoraEvento() == null ||
                     existente.getDuracionMinutos() == null) {
+                continue;
+            }
+
+            // Una reserva cancelada o reembolsada libera su horario.
+            if (INACTIVAS.contains(existente.getEstado())) {
                 continue;
             }
 
@@ -185,8 +220,11 @@ public class ReservaService {
         reserva.setPaqueteShow(paquete);
         reserva.setDisponibilidad(disponibilidad);
 
-        reserva.setNombreCliente(request.getNombreCliente());
-        reserva.setCorreoCliente(request.getCorreoCliente());
+        // El correo es siempre el de la cuenta: no se puede reservar a nombre de otro correo.
+        reserva.setUsuario(usuarioRepository.getReferenceById(cliente.id()));
+        String nombre = request.getNombreCliente();
+        reserva.setNombreCliente(nombre == null || nombre.isBlank() ? cliente.nombre() : nombre.trim());
+        reserva.setCorreoCliente(cliente.correo());
         reserva.setTelefonoCliente(request.getTelefonoCliente());
 
         reserva.setFechaEvento(request.getFechaEvento());
@@ -267,11 +305,12 @@ public class ReservaService {
         );
     }
 
+    /** Solo las reservas de la cuenta que inició sesión. */
     @Transactional(readOnly = true)
-    public List<ReservaResponse> buscarPorCorreo(String correo) {
+    public List<ReservaResponse> misReservas(Long usuarioId) {
 
         return reservaRepository
-                .findByCorreoClienteIgnoreCaseOrderByFechaEventoDesc(correo)
+                .findByUsuarioIdOrderByFechaEventoDesc(usuarioId)
                 .stream()
                 .map(this::toResponse)
                 .toList();

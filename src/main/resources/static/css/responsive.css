@@ -93,3 +93,10 @@
   .chips { flex-wrap: wrap; height: auto; }
   .hero .photo { height: 340px; }
 }
+
+/* Acceso a la cuenta: tercera columna de la cabecera en tablet y PC */
+@media (min-width: 768px) {
+  .app { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .tabbar { padding-right: 10px; }
+  .account-link { position: static; grid-column: 3; grid-row: 1; align-self: center; height: 36px; margin-right: var(--gutter); line-height: 36px; }
+}

@@ -1,5 +1,7 @@
-// Mis reservas (consulta por correo).
+// Mis reservas: las de la cuenta en sesión.
 import { api } from './api.js';
+import { loginRequired } from './auth.js';
+import { session } from './store.js';
 import { formatDate, h, money } from './util.js';
 
 const STATES = {
@@ -10,6 +12,8 @@ const STATES = {
   REEMBOLSADA: 'Reembolsada',
 };
 
+export const bookingState = (state) => STATES[state] || state;
+
 function bookingRow(booking) {
   const when = [formatDate(booking.fechaEvento), booking.horaEvento && `${booking.horaEvento.slice(0, 5)} hrs`];
   return h('article', { class: 'booking-row' },
@@ -17,27 +21,32 @@ function bookingRow(booking) {
       h('h3', {}, [booking.artista, booking.paquete].filter(Boolean).join(' — ')),
       h('p', {}, when.filter(Boolean).join(' · ')),
       h('p', {}, `Folio ${booking.folio} · ${money(booking.total)}`)),
-    h('span', { class: 'status-pill' }, STATES[booking.estado] || booking.estado));
+    h('span', { class: 'status-pill' }, bookingState(booking.estado)));
 }
 
-export function initBookings() {
-  const form = document.getElementById('bookings-form');
-  const results = document.getElementById('bookings-results');
-  const submit = form.querySelector('[type="submit"]');
-  const message = (text) => results.replaceChildren(h('p', { class: 'state' }, text));
+let loadedFor = null;
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    submit.disabled = true;
-    message('Buscando reservas…');
-    try {
-      const bookings = await api.reservasPorCorreo(form.elements.correo.value.trim());
-      if (bookings.length) results.replaceChildren(...bookings.map(bookingRow));
-      else message('No encontramos reservas con ese correo.');
-    } catch (error) {
-      message(`No pudimos consultar las reservas: ${error.message}`);
-    } finally {
-      submit.disabled = false;
-    }
-  });
+/** Se llama al entrar a #/reservas y cuando cambia la sesión. */
+export async function renderBookings() {
+  const results = document.getElementById('bookings-results');
+  const required = loginRequired('Ingresa para ver tus reservas.');
+  if (required) {
+    loadedFor = null;
+    return results.replaceChildren(required);
+  }
+
+  const message = (text) => results.replaceChildren(h('p', { class: 'state' }, text));
+  const userId = session.user.id;
+  loadedFor = userId;
+  message('Cargando tus reservas…');
+  try {
+    const bookings = await api.misReservas();
+    if (loadedFor !== userId) return;
+    if (bookings.length) results.replaceChildren(...bookings.map(bookingRow));
+    else results.replaceChildren(
+      h('p', { class: 'state' }, 'Aún no tienes reservas. '),
+      h('a', { class: 'secondary', href: '#/' }, 'Explorar shows'));
+  } catch (error) {
+    message(`No pudimos cargar tus reservas: ${error.message}`);
+  }
 }

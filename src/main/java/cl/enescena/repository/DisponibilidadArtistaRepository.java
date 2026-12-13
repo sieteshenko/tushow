@@ -5,6 +5,7 @@ import cl.enescena.model.EstadoDisponibilidad;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 public interface DisponibilidadArtistaRepository
@@ -15,5 +16,16 @@ public interface DisponibilidadArtistaRepository
             Long artistaId,
             LocalDate fechaDisponible,
             EstadoDisponibilidad estado
+    );
+
+    List<DisponibilidadArtista> findByArtistaIdAndEstadoAndFechaDisponibleGreaterThanEqualOrderByFechaDisponibleAsc(
+            Long artistaId,
+            EstadoDisponibilidad estado,
+            LocalDate desde
+    );
+
+    Optional<DisponibilidadArtista> findFirstByArtistaIdAndFechaDisponible(
+            Long artistaId,
+            LocalDate fechaDisponible
     );
 }

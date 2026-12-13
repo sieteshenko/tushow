@@ -18,6 +18,7 @@
 <body>
   <div class="app">
     <h1 class="logo"><a href="#/">SHOW*BOOK</a></h1>
+    <a class="account-link" id="account-link" href="#/ingresar">Ingresar</a>
 
     <main>
       <div class="view" id="view-inicio">
@@ -131,14 +132,17 @@
 
       <section class="view page narrow" id="view-reservas" hidden>
         <h2 class="view-title" tabindex="-1">Mis reservas</h2>
-        <p class="hint">Escribe el correo que usaste para reservar.</p>
-        <form id="bookings-form">
-          <label class="field"><span>Correo</span>
-            <input name="correo" type="email" required autocomplete="email" placeholder="tu@correo.cl"></label>
-          <button class="primary" type="submit">Buscar</button>
-        </form>
         <div id="bookings-results" aria-live="polite"></div>
       </section>
+
+      <!-- Cuenta: cada vista se dibuja desde js/auth.js o js/mishow.js -->
+      <section class="view page narrow" id="view-ingresar" hidden><div id="ingresar-content"></div></section>
+      <section class="view page narrow" id="view-registro" hidden><div id="registro-content"></div></section>
+      <section class="view page narrow" id="view-recuperar" hidden><div id="recuperar-content"></div></section>
+      <section class="view page narrow" id="view-restablecer" hidden><div id="restablecer-content"></div></section>
+      <section class="view page narrow" id="view-verificar" hidden><div id="verificar-content"></div></section>
+      <section class="view page narrow" id="view-cuenta" hidden><div id="cuenta-content"></div></section>
+      <section class="view page narrow" id="view-mi-show" hidden><div id="mishow-content"></div></section>
 
       <section class="view" id="view-favoritos" hidden>
         <h2 class="view-title inset" tabindex="-1">Favoritos</h2>

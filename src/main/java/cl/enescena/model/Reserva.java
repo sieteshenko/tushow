@@ -29,9 +29,15 @@ public class Reserva {
     @JoinColumn(name = "paquete_show_id", nullable = false)
     private PaqueteShow paqueteShow;
 
-    @OneToOne(fetch = FetchType.LAZY)
+    // Varias reservas comparten el mismo día disponible (a distintas horas).
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "disponibilidad_id")
     private DisponibilidadArtista disponibilidad;
+
+    /** Cuenta que hizo la reserva. Nulo en reservas anteriores a las cuentas. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "usuario_id")
+    private Usuario usuario;
 
     @Column(name = "nombre_cliente")
     private String nombreCliente;
