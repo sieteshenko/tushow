@@ -7,6 +7,8 @@ import cl.enescena.repository.CategoriaRepository;
 import cl.enescena.repository.DisponibilidadArtistaRepository;
 import cl.enescena.repository.MediaArtistaRepository;
 import cl.enescena.repository.PaqueteShowRepository;
+import cl.enescena.repository.UsuarioRepository;
+import cl.enescena.security.SesionUsuario;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -16,7 +18,9 @@ import org.springframework.web.multipart.MultipartFile;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ArtistaService {
@@ -25,18 +29,20 @@ public class ArtistaService {
     private final CategoriaRepository categoriaRepository;
     private final PaqueteShowRepository paqueteShowRepository;
     private final DisponibilidadArtistaRepository disponibilidadRepository;
-    private final MediaArtistaRepository mediaRepository;
-    private final MediaStorage mediaStorage;
+    private final GaleriaService galeriaService;
+    private final UsuarioRepository usuarioRepository;
+    private final UsuarioService usuarioService;
 
-    public static final int MAX_GALERIA = 6;
+    public static final int MAX_GALERIA = GaleriaService.MAX_GALERIA;
 
-    public ArtistaService(ArtistaRepository artistaRepository, CategoriaRepository categoriaRepository, PaqueteShowRepository paqueteShowRepository, DisponibilidadArtistaRepository disponibilidadRepository, MediaArtistaRepository mediaRepository, MediaStorage mediaStorage) {
+    public ArtistaService(ArtistaRepository artistaRepository, CategoriaRepository categoriaRepository, PaqueteShowRepository paqueteShowRepository, DisponibilidadArtistaRepository disponibilidadRepository, GaleriaService galeriaService, UsuarioRepository usuarioRepository, UsuarioService usuarioService) {
         this.artistaRepository = artistaRepository;
         this.categoriaRepository = categoriaRepository;
         this.paqueteShowRepository = paqueteShowRepository;
         this.disponibilidadRepository = disponibilidadRepository;
-        this.mediaRepository = mediaRepository;
-        this.mediaStorage = mediaStorage;
+        this.galeriaService = galeriaService;
+        this.usuarioRepository = usuarioRepository;
+        this.usuarioService = usuarioService;
     }
 
     @Transactional(readOnly = true)
@@ -61,18 +67,19 @@ public class ArtistaService {
     }
 
     @Transactional
-    public CrearArtistaResponse crear(CrearArtistaRequest request) {
-        return crear(request, null, List.of());
-    }
-
-    @Transactional
     public CrearArtistaResponse crear(
             CrearArtistaRequest request,
+            SesionUsuario duenio,
             MultipartFile foto,
             List<MultipartFile> galeria
     ) {
 
         List<MultipartFile> medios = galeria == null ? List.of() : galeria;
+
+        if (request.nombreArtistico() == null || request.nombreArtistico().isBlank()
+                || request.nombreArtistico().trim().length() > 255) {
+            throw new IllegalArgumentException("Ingresa el nombre artístico");
+        }
 
         if (medios.size() > MAX_GALERIA) {
             throw new IllegalArgumentException(
@@ -93,6 +100,19 @@ public class ArtistaService {
                     "Debes agregar al menos una fecha disponible"
             );
         }
+
+        for (CrearPaqueteRequest p : request.paquetes()) {
+            ValidacionShow.paquete(p.nombre(), p.duracionMinutos(), p.precio());
+        }
+
+        Set<LocalDate> fechas = new HashSet<>();
+        for (CrearDisponibilidadRequest d : request.disponibilidades()) {
+            ValidacionShow.fecha(d.fecha(), d.horaDesde(), d.horaHasta());
+            if (!fechas.add(d.fecha())) {
+                throw new IllegalArgumentException("La fecha " + d.fecha() + " está repetida");
+            }
+        }
+
         Categoria categoria = categoriaRepository
                 .findByNombre(request.categoria())
                 .orElseThrow(() ->
@@ -104,7 +124,8 @@ public class ArtistaService {
 
         Artista artista = new Artista();
 
-        artista.setNombreArtistico(request.nombreArtistico());
+        artista.setUsuario(usuarioRepository.getReferenceById(duenio.id()));
+        artista.setNombreArtistico(request.nombreArtistico().trim());
         artista.setSlug(
                 generarSlugUnico(request.nombreArtistico())
         );
@@ -114,7 +135,10 @@ public class ArtistaService {
         artista.setIcono(request.icono());
 
         artista.setNombreContacto(request.nombreContacto());
-        artista.setCorreoContacto(request.correoContacto());
+        String correoContacto = request.correoContacto();
+        artista.setCorreoContacto(correoContacto == null || correoContacto.isBlank()
+                ? duenio.correo()
+                : correoContacto.trim());
         artista.setTelefonoContacto(request.telefonoContacto());
 
         // Destacar lo decide la administración, nunca quien envía la solicitud.
@@ -148,30 +172,6 @@ public class ArtistaService {
 
         for (CrearDisponibilidadRequest d : request.disponibilidades()) {
 
-            if (d.fecha() == null) {
-                throw new IllegalArgumentException(
-                        "La fecha disponible es obligatoria"
-                );
-            }
-
-            if (d.fecha().isBefore(LocalDate.now())) {
-                throw new IllegalArgumentException(
-                        "La fecha " + d.fecha() + " ya pasó"
-                );
-            }
-
-            if (d.horaDesde() == null || d.horaHasta() == null) {
-                throw new IllegalArgumentException(
-                        "Debes indicar hora de inicio y término para " + d.fecha()
-                );
-            }
-
-            if (!d.horaHasta().isAfter(d.horaDesde())) {
-                throw new IllegalArgumentException(
-                        "La hora de término debe ser posterior a la hora de inicio"
-                );
-            }
-
             DisponibilidadArtista disponibilidad =
                     new DisponibilidadArtista();
 
@@ -203,58 +203,11 @@ public class ArtistaService {
             MultipartFile foto,
             List<MultipartFile> galeria
     ) {
-        if (foto == null && galeria.isEmpty()) {
-            return;
-        }
-
-        // Si la transacción no se confirma, los archivos ya escritos no deben quedar en disco.
-        List<String> escritos = new ArrayList<>();
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status != STATUS_COMMITTED) {
-                            escritos.forEach(mediaStorage::borrar);
-                        }
-                    }
-                }
-        );
-
         if (foto != null) {
-            MediaStorage.Archivo archivo =
-                    mediaStorage.guardar(foto, true, "La foto de perfil");
-            escritos.add(archivo.nombre());
-            artista.setUrlImagenPerfil("/media/" + archivo.nombre());
+            artista.setUrlImagenPerfil("/media/" + galeriaService.guardarFoto(foto));
         }
-
-        int orden = 1;
-        for (MultipartFile item : galeria) {
-            MediaStorage.Archivo archivo =
-                    mediaStorage.guardar(item, false, "El archivo " + orden + " de la galería");
-            escritos.add(archivo.nombre());
-
-            MediaArtista media = new MediaArtista();
-            media.setArtista(artista);
-            media.setTipo(archivo.tipo());
-            media.setArchivo(archivo.nombre());
-            media.setContentType(archivo.contentType());
-            media.setTamanoBytes(archivo.tamano());
-            media.setOrden(orden++);
-            mediaRepository.save(media);
-        }
-    }
-
-    private List<MediaResponse> galeria(Artista artista) {
-        if (artista.getMedios() == null) {
-            return List.of();
-        }
-        return artista.getMedios()
-                .stream()
-                .map(media -> new MediaResponse(
-                        "/media/" + media.getArchivo(),
-                        media.getTipo().name()
-                ))
-                .toList();
+        // Un show nuevo no es público hasta que se aprueba: su galería entra como publicada.
+        galeriaService.agregar(artista, galeria, EstadoMedia.PUBLICADO);
     }
 
     private String generarSlugUnico(String texto) {
@@ -336,7 +289,7 @@ public class ArtistaService {
                 categorias,
                 paquetes,
                 disponibilidades,
-                galeria(artista)
+                galeriaService.respuesta(artista, true)
         );
     }
 
@@ -365,6 +318,9 @@ public class ArtistaService {
 
         artista.setEstado(EstadoArtista.PUBLICADO);
         artista.setMotivoRechazo(null);
+
+        // Su dueño pasa de BASICO a ARTISTA.
+        usuarioService.alAprobarShow(artista.getUsuario());
 
         artistaRepository.save(artista);
     }
@@ -436,7 +392,7 @@ public class ArtistaService {
                 categorias,
                 paquetes,
                 fechasDisponibles,
-                galeria(artista)
+                galeriaService.respuesta(artista, false)
         );
     }
 

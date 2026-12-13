@@ -3,6 +3,7 @@ package cl.enescena.controller;
 import cl.enescena.dto.ArtistaResponse;
 import cl.enescena.dto.CrearArtistaRequest;
 import cl.enescena.dto.CrearArtistaResponse;
+import cl.enescena.security.Sesiones;
 import cl.enescena.service.ArtistaService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -17,9 +18,11 @@ import java.util.List;
 public class ArtistaController {
 
     private final ArtistaService artistaService;
+    private final Sesiones sesiones;
 
-    public ArtistaController(ArtistaService artistaService) {
+    public ArtistaController(ArtistaService artistaService, Sesiones sesiones) {
         this.artistaService = artistaService;
+        this.sesiones = sesiones;
     }
 
     @GetMapping
@@ -32,13 +35,14 @@ public class ArtistaController {
         return artistaService.obtenerPorSlug(slug);
     }
 
+    /** Publicar exige sesión con correo verificado; el show queda asociado a esa cuenta. */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CrearArtistaResponse> crear(
             @RequestBody CrearArtistaRequest request
     ) {
 
         CrearArtistaResponse response =
-                artistaService.crear(request);
+                artistaService.crear(request, sesiones.requerirVerificado(), null, List.of());
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -54,7 +58,7 @@ public class ArtistaController {
     ) {
 
         CrearArtistaResponse response =
-                artistaService.crear(request, foto, galeria);
+                artistaService.crear(request, sesiones.requerirVerificado(), foto, galeria);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)

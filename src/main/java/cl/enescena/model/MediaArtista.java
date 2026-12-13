@@ -37,6 +37,11 @@ public class MediaArtista {
     @Column(nullable = false)
     private Integer orden;
 
+    /** PENDIENTE: subido a un show publicado y aún sin revisar; no se muestra al público. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 12)
+    private EstadoMedia estado = EstadoMedia.PUBLICADO;
+
     @Column(name = "fecha_creacion", insertable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 }

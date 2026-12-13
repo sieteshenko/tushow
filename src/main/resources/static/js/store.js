@@ -5,6 +5,26 @@ const FAVORITES_KEY = 'showbook.favoritos';
 
 export const store = { artists: [], status: 'loading', error: '' };
 
+// Cuenta en sesión: null si no ha ingresado. ready indica que ya se consultó al servidor.
+export const session = { user: null, ready: false, google: false };
+const sessionListeners = new Set();
+
+export function onSessionChange(listener) {
+  sessionListeners.add(listener);
+}
+
+export function setUser(user) {
+  session.user = user;
+  session.ready = true;
+  sessionListeners.forEach((listener) => listener());
+}
+
+export async function loadSession() {
+  const [config, user] = await Promise.allSettled([api.authConfig(), api.yo()]);
+  session.google = config.status === 'fulfilled' && Boolean(config.value?.google);
+  setUser(user.status === 'fulfilled' ? user.value : null);
+}
+
 // Adapta ArtistaResponse al formato que usan las vistas.
 function toArtist(dto) {
   return {

@@ -122,6 +122,23 @@
             gap: 8px;
         }
 
+        .admin-nav { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+        .admin-nav a { color: #fde68a; font-weight: bold; text-decoration: none; }
+        #cambios, #usuarios { margin-top: 40px; }
+        .admin-hint { margin: -6px 0 16px; color: #6b7280; font-size: 14px; }
+        .admin-search { display: flex; gap: 8px; margin-bottom: 14px; }
+        .admin-search input { flex: 1; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; }
+        .compare { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .compare th, .compare td { padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+        .compare th { width: 18%; color: #374151; }
+        .compare td.changed { background: #fef3c7; font-weight: bold; }
+        .compare img { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; }
+        .users { width: 100%; border-collapse: collapse; background: white; border-radius: 12px; font-size: 14px; }
+        .users th, .users td { padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: left; overflow-wrap: anywhere; }
+        .users select { padding: 6px; border-radius: 6px; }
+        .user-status { color: #6b7280; font-size: 12px; }
+        .user-status.error { color: #b91c1c; }
+
         .gallery .media {
             display: block;
             width: 160px;
@@ -304,6 +321,12 @@
 <header>
     <h1>🎭 TuShow Admin</h1>
     <p>Administración de solicitudes de artistas</p>
+    <nav class="admin-nav">
+        <a href="#">Solicitudes</a>
+        <a href="#cambios">Cambios pendientes</a>
+        <a href="#usuarios">Usuarios</a>
+        <a href="/#/cuenta">Volver al sitio</a>
+    </nav>
 </header>
 
 <main>
@@ -328,9 +351,42 @@
 
     <div id="artists"></div>
 
+    <div class="toolbar" id="cambios">
+        <h2>Cambios pendientes</h2>
+        <button class="btn-refresh" id="cambios-actualizar" type="button">🔄 Actualizar</button>
+    </div>
+    <p class="admin-hint">Cambios de perfil y fotos nuevas de shows ya publicados. El público ve la versión actual hasta que apruebes.</p>
+    <div id="cambios-lista"></div>
+
+    <div class="toolbar" id="usuarios">
+        <h2>Usuarios</h2>
+    </div>
+    <form id="usuarios-buscar" class="admin-search">
+        <input name="correo" type="search" placeholder="Buscar por correo" aria-label="Buscar usuarios por correo">
+        <button class="btn-refresh" type="submit">Buscar</button>
+    </form>
+    <p class="admin-hint">Perfiles: Básico, Artista, Manager y Administrador. No puedes quitarte tu propio perfil de administrador.</p>
+    <div id="usuarios-lista"></div>
+
 </main>
 
+<script src="js/admin-extra.js" defer></script>
+
 <script>
+
+    // CSRF: toda petición que no sea GET lleva el token de la cookie XSRF-TOKEN.
+    const fetchOriginal = window.fetch.bind(window);
+    window.fetch = (url, opciones = {}) => {
+        const metodo = (opciones.method || 'GET').toUpperCase();
+        if (metodo !== 'GET') {
+            const token = (document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/) || [])[1];
+            opciones = {
+                ...opciones,
+                headers: { ...(opciones.headers || {}), 'X-XSRF-TOKEN': token ? decodeURIComponent(token) : '' }
+            };
+        }
+        return fetchOriginal(url, opciones);
+    };
 
     document.addEventListener('DOMContentLoaded', cargarPendientes);
 

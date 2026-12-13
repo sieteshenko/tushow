@@ -61,6 +61,11 @@ public class Artista {
     @Column(name = "motivo_rechazo")
     private String motivoRechazo;
 
+    /** Cuenta dueña del show. Nulo en artistas creados antes de las cuentas. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "usuario_id")
+    private Usuario usuario;
+
     @Column(
             name = "fecha_actualizacion",
             insertable = false,

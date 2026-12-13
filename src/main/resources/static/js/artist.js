@@ -2,7 +2,8 @@
 import { api } from './api.js';
 import { createCalendar } from './calendar.js';
 import { photo } from './catalog.js';
-import { isFavorite, store, toggleFavorite } from './store.js';
+import { loginRequired } from './auth.js';
+import { isFavorite, session, store, toggleFavorite } from './store.js';
 import { formatDate, h, money, toISODate, toMinutes, toTime } from './util.js';
 
 function field(label, control) {
@@ -110,11 +111,13 @@ export function renderArtist(slug) {
   const submit = h('button', { type: 'submit', class: 'primary' }, 'Confirmar reserva');
   const summary = h('p', { class: 'booking-summary' });
   const result = h('div');
+  // Sin sesión, al elegir fecha se pide ingresar en lugar de mostrar el formulario.
+  const gate = h('div');
 
   const form = h('form', { class: 'panel booking', hidden: true, onsubmit: book },
     summary,
-    field('Tu nombre', h('input', { name: 'nombre', required: true, autocomplete: 'name' })),
-    field('Correo', h('input', { name: 'correo', type: 'email', required: true, autocomplete: 'email' })),
+    field('Tu nombre', h('input', { name: 'nombre', required: true, autocomplete: 'name', value: session.user?.nombre || '' })),
+    field('Correo de tu cuenta', h('input', { name: 'correo', type: 'email', readonly: true, value: session.user?.correo || '' })),
     field('Teléfono', h('input', { name: 'telefono', type: 'tel', autocomplete: 'tel' })),
     field('Hora del evento', time),
     timeHint,
@@ -128,7 +131,10 @@ export function renderArtist(slug) {
 
   // Actualiza sin reconstruir el formulario, para no borrar lo que el cliente escribió.
   function updateBooking() {
-    form.hidden = !slot || !pkg;
+    const chosen = Boolean(slot && pkg);
+    const required = chosen ? loginRequired('Para reservar necesitas una cuenta. Después de ingresar vuelves aquí.') : null;
+    gate.replaceChildren(...(required ? [required] : []));
+    form.hidden = !chosen || Boolean(required);
     if (form.hidden) return;
 
     result.replaceChildren();
@@ -151,8 +157,8 @@ export function renderArtist(slug) {
     event.preventDefault();
     const data = new FormData(form);
     const value = (name) => data.get(name)?.trim() || null;
-    if (!value('nombre') || !value('correo') || !value('hora')) {
-      status.textContent = 'Ingresa tu nombre, correo y hora del evento.';
+    if (!value('nombre') || !value('hora')) {
+      status.textContent = 'Ingresa tu nombre y la hora del evento.';
       return;
     }
 
@@ -234,6 +240,7 @@ export function renderArtist(slug) {
         h('h3', { class: 'step' }, 'Selecciona una fecha disponible'),
         !nextDate && h('p', { class: 'hint' }, 'No tiene fechas disponibles por ahora.'),
         calendarBox,
+        gate,
         form,
         result)));
 }
